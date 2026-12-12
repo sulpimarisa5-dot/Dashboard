@@ -42,7 +42,7 @@ export function ErpTopBar({
   const criticalCount = notifications.filter((n) => n.severity === 'critical' || n.severity === 'warning').length;
 
   return (
-    <header className="sticky top-0 z-30 h-16 bg-gradient-to-r from-[#0D3B7A] via-[#1D63B8] to-[#16803C] dark:from-[#071A33] dark:via-[#0D3B7A] dark:to-[#0F5B2C] backdrop-blur-2xl border-b border-white/25 dark:border-white/15 shadow-[0_8px_28px_-8px_rgba(13,59,122,0.4)] px-4 lg:px-6 flex items-center justify-between gap-3">
+    <header className="sticky top-0 z-30 h-16 bg-gradient-to-r from-[#0D3B7A]/95 via-[#1D63B8]/92 to-[#1F8462]/92 dark:from-[#071A33]/95 dark:via-[#0D3B7A]/92 dark:to-[#135B44]/92 backdrop-blur-2xl border-b border-white/25 dark:border-white/12 shadow-[0_8px_24px_-10px_rgba(13,59,122,0.34)] px-4 lg:px-6 flex items-center justify-between gap-3">
       {/* Left: mobile menu + breadcrumb */}
       <div className="flex items-center gap-3 min-w-0">
         <button

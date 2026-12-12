@@ -17,6 +17,9 @@ import type {
   VisitorRecord,
 } from '../types/ga';
 
+import { isJsonResponse, isStaticDeployment, markApiUnavailable, resolveApiUrl } from './apiEnv';
+import { getLocalPublicPortalSummary } from './localErpFallback';
+
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -38,7 +41,11 @@ async function requestJson<T>(
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const response = await fetch(url, { ...options, headers });
+  const response = await fetch(resolveApiUrl(url), { ...options, headers });
+  if (response.status === 404 || !isJsonResponse(response)) {
+    markApiUnavailable();
+    throw new ApiError('Layanan backend tidak tersedia pada mode statis.', 404);
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = typeof data?.error === 'string' ? data.error : 'Permintaan gagal diproses.';
@@ -48,8 +55,15 @@ async function requestJson<T>(
 }
 
 export const gaApi = {
-  getPublicSummary(): Promise<PublicPortalSummary> {
-    return requestJson<PublicPortalSummary>('/api/portal/public-summary');
+  async getPublicSummary(): Promise<PublicPortalSummary> {
+    if (isStaticDeployment()) {
+      return getLocalPublicPortalSummary();
+    }
+    try {
+      return await requestJson<PublicPortalSummary>('/api/portal/public-summary');
+    } catch {
+      return getLocalPublicPortalSummary();
+    }
   },
 
   getAuthStatus(): Promise<AuthStatus> {

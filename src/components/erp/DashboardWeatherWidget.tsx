@@ -14,6 +14,7 @@ import {
   Wind,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isJsonResponse, isStaticDeployment, resolveApiUrl } from '../../utils/apiEnv';
 
 type WeatherIconKey =
   | 'clear-day'
@@ -44,6 +45,62 @@ interface DeviceCoords {
 }
 
 type GeoAccessState = 'unknown' | 'prompt' | 'granted' | 'denied';
+
+function mapWmoWeather(code: number, isDay: boolean): { condition: string; icon: WeatherIconKey } {
+  if (code === 0) return { condition: isDay ? 'Cerah' : 'Cerah Malam', icon: isDay ? 'clear-day' : 'clear-night' };
+  if (code === 1) return { condition: 'Cerah Berawan', icon: isDay ? 'partly-cloudy' : 'clear-night' };
+  if (code === 2) return { condition: 'Berawan Sebagian', icon: isDay ? 'partly-cloudy' : 'cloudy' };
+  if (code === 3) return { condition: 'Mendung', icon: 'cloudy' };
+  if (code === 45 || code === 48) return { condition: 'Berkabut', icon: 'fog' };
+  if (code >= 51 && code <= 57) return { condition: 'Gerimis', icon: 'drizzle' };
+  if (code === 61 || code === 80) return { condition: 'Hujan Ringan', icon: 'rain' };
+  if (code === 63 || code === 81) return { condition: 'Hujan Sedang', icon: 'rain' };
+  if (code === 65 || code === 66 || code === 67 || code === 82) return { condition: 'Hujan Lebat', icon: 'rain' };
+  if (code >= 95) return { condition: 'Hujan Petir', icon: 'storm' };
+  return { condition: 'Berawan', icon: 'cloudy' };
+}
+
+async function fetchDirectOpenMeteo(
+  coords: DeviceCoords | null,
+  signal: AbortSignal,
+): Promise<WeatherPayload> {
+  const lat = coords ? coords.lat : -6.2241;
+  const lon = coords ? coords.lon : 106.8326;
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m&timezone=auto`;
+  const upstream = await fetch(url, { signal });
+  if (!upstream.ok) {
+    throw new Error('Weather unavailable');
+  }
+  const data = (await upstream.json()) as {
+    current?: {
+      temperature_2m?: number;
+      relative_humidity_2m?: number;
+      apparent_temperature?: number;
+      is_day?: number;
+      weather_code?: number;
+      wind_speed_10m?: number;
+      time?: string;
+    };
+  };
+  const cur = data.current;
+  if (!cur || typeof cur.temperature_2m !== 'number') {
+    throw new Error('Weather data invalid');
+  }
+  const isDay = cur.is_day !== 0;
+  const mapped = mapWmoWeather(Number(cur.weather_code ?? 2), isDay);
+  return {
+    location: coords ? 'Lokasi Perangkat' : 'Kuningan, Jakarta Selatan',
+    temperatureC: cur.temperature_2m,
+    feelsLikeC: typeof cur.apparent_temperature === 'number' ? cur.apparent_temperature : cur.temperature_2m,
+    humidityPct: typeof cur.relative_humidity_2m === 'number' ? cur.relative_humidity_2m : 0,
+    windKmh: typeof cur.wind_speed_10m === 'number' ? cur.wind_speed_10m : 0,
+    condition: mapped.condition,
+    icon: mapped.icon,
+    isDay,
+    source: coords ? 'device' : 'default',
+    updatedAt: cur.time || new Date().toISOString(),
+  };
+}
 
 function WeatherGlyph({ icon }: { icon: WeatherIconKey }) {
   switch (icon) {
@@ -107,21 +164,30 @@ export function DashboardWeatherWidget() {
   const coordsRef = useRef<DeviceCoords | null>(null);
 
   const fetchWeatherForCoords = useCallback(async (coords: DeviceCoords | null, force = false) => {
-    const qs = new URLSearchParams();
-    if (coords) {
-      qs.set('lat', String(coords.lat));
-      qs.set('lon', String(coords.lon));
-    }
-    if (force) {
-      qs.set('force', '1');
-    }
-    const queryStr = qs.toString() ? `?${qs.toString()}` : '';
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 3000);
+    const timer = window.setTimeout(() => controller.abort(), 3500);
     try {
-      const res = await fetch(`/api/weather/kuningan${queryStr}`, { signal: controller.signal });
-      if (!res.ok) throw new Error('Weather unavailable');
-      return (await res.json()) as WeatherPayload;
+      // On static/Vercel deployments, never call /api/weather/kuningan — fetch Open-Meteo directly
+      if (isStaticDeployment()) {
+        return await fetchDirectOpenMeteo(coords, controller.signal);
+      }
+
+      const qs = new URLSearchParams();
+      if (coords) {
+        qs.set('lat', String(coords.lat));
+        qs.set('lon', String(coords.lon));
+      }
+      if (force) {
+        qs.set('force', '1');
+      }
+      const queryStr = qs.toString() ? `?${qs.toString()}` : '';
+      const res = await fetch(resolveApiUrl(`/api/weather/kuningan${queryStr}`), {
+        signal: controller.signal,
+      });
+      if (res.ok && isJsonResponse(res)) {
+        return (await res.json()) as WeatherPayload;
+      }
+      return await fetchDirectOpenMeteo(coords, controller.signal);
     } finally {
       window.clearTimeout(timer);
     }

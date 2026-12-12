@@ -6,12 +6,12 @@
     --font-display: 'Plus Jakarta Sans', system-ui, sans-serif;
     --font-sans: 'DM Sans', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-    --mayapada-navy: #0B2C5F;
-    --mayapada-navy-deep: #071E42;
-    --ocean-primary: #0B4F8A;
-    --ocean-deep: #0B2C5F;
-    --fresh-green: #00A859;
-    --leaf-green: #16A34A;
+    --mayapada-navy: #0D3B7A;
+    --mayapada-navy-deep: #082652;
+    --ocean-primary: #1D63B8;
+    --ocean-deep: #0D3B7A;
+    --fresh-green: #22966B;
+    --leaf-green: #2A9D74;
   }
 
   body {
@@ -27,133 +27,133 @@
   }
 }
 
-/* ==================== iOS Glassmorphism Mayapada (Hijau Daun · Biru Tua/Navy · White) ==================== */
+/* ==================== Calm iOS Glassmorphism Mayapada (#0D3B7A Navy · #1D63B8 Ocean · Soft Green · White) ==================== */
 @layer components {
   .glass-canvas {
     background:
-      radial-gradient(1040px 560px at 10% -10%, rgba(11, 44, 95, 0.13), transparent 60%),
-      radial-gradient(880px 520px at 90% 4%, rgba(0, 168, 89, 0.14), transparent 56%),
-      radial-gradient(640px 420px at 50% 96%, rgba(11, 79, 138, 0.08), transparent 60%),
-      linear-gradient(155deg, #F3F8FC 0%, #F2FAF6 48%, #ECF3FA 100%);
+      radial-gradient(1080px 560px at 8% -10%, rgba(13, 59, 122, 0.08), transparent 62%),
+      radial-gradient(900px 520px at 92% 4%, rgba(34, 150, 107, 0.08), transparent 58%),
+      radial-gradient(720px 440px at 50% 98%, rgba(29, 99, 184, 0.06), transparent 62%),
+      linear-gradient(155deg, #F5F8FC 0%, #F4FAF7 50%, #EFF5FB 100%);
   }
 
   .dark .glass-canvas {
     background:
-      radial-gradient(960px 540px at 12% -8%, rgba(11, 79, 138, 0.24), transparent 60%),
-      radial-gradient(820px 500px at 88% 8%, rgba(0, 168, 89, 0.15), transparent 56%),
-      linear-gradient(155deg, #051126 0%, #071B36 52%, #040D1E 100%);
+      radial-gradient(980px 540px at 10% -8%, rgba(29, 99, 184, 0.18), transparent 62%),
+      radial-gradient(840px 500px at 88% 8%, rgba(34, 150, 107, 0.10), transparent 58%),
+      linear-gradient(155deg, #061224 0%, #091B34 52%, #050F1F 100%);
   }
 
-  /* Efek Muncul (Floating / Raised iOS Glass Card) */
+  /* Efek Muncul (Floating / Raised Calm iOS Glass Card) */
   .glass-raised {
-    background: rgba(255, 255, 255, 0.80);
-    backdrop-filter: blur(22px) saturate(180%);
-    -webkit-backdrop-filter: blur(22px) saturate(180%);
-    border: 1px solid rgba(255, 255, 255, 0.84);
+    background: rgba(255, 255, 255, 0.84);
+    backdrop-filter: blur(20px) saturate(155%);
+    -webkit-backdrop-filter: blur(20px) saturate(155%);
+    border: 1px solid rgba(255, 255, 255, 0.90);
     box-shadow:
-      0 12px 32px -10px rgba(11, 44, 95, 0.13),
-      0 4px 12px -4px rgba(0, 168, 89, 0.07),
+      0 10px 28px -12px rgba(13, 59, 122, 0.10),
+      0 3px 10px -4px rgba(34, 150, 107, 0.05),
       inset 0 1px 0 rgba(255, 255, 255, 0.96),
-      inset 0 -1px 0 rgba(11, 44, 95, 0.05);
+      inset 0 -1px 0 rgba(13, 59, 122, 0.04);
     transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .dark .glass-raised {
-    background: rgba(9, 24, 48, 0.78);
-    backdrop-filter: blur(22px) saturate(165%);
-    -webkit-backdrop-filter: blur(22px) saturate(165%);
-    border: 1px solid rgba(148, 184, 214, 0.18);
+    background: rgba(11, 25, 48, 0.80);
+    backdrop-filter: blur(20px) saturate(150%);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    border: 1px solid rgba(148, 184, 214, 0.15);
     box-shadow:
-      0 16px 36px -12px rgba(0, 0, 0, 0.58),
-      0 4px 12px -4px rgba(0, 168, 89, 0.08),
-      inset 0 1px 0 rgba(255, 255, 255, 0.12),
-      inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+      0 14px 32px -14px rgba(0, 0, 0, 0.52),
+      0 3px 10px -4px rgba(34, 150, 107, 0.06),
+      inset 0 1px 0 rgba(255, 255, 255, 0.09),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.30);
   }
 
   .glass-raised-interactive:hover {
-    transform: translateY(-2px);
+    transform: translateY(-1.5px);
     box-shadow:
-      0 18px 36px -10px rgba(11, 44, 95, 0.18),
-      0 6px 14px -4px rgba(0, 168, 89, 0.12),
+      0 14px 32px -12px rgba(13, 59, 122, 0.14),
+      0 5px 12px -4px rgba(34, 150, 107, 0.08),
       inset 0 1px 0 rgba(255, 255, 255, 0.98);
   }
 
-  /* Efek Tenggelam (Recessed / Sunken iOS Glass Well & Tab Track) */
+  /* Efek Tenggelam (Recessed / Sunken Calm iOS Glass Well & Tab Track) */
   .glass-sunken {
-    background: rgba(235, 244, 251, 0.66);
-    backdrop-filter: blur(14px) saturate(150%);
-    -webkit-backdrop-filter: blur(14px) saturate(150%);
-    border: 1px solid rgba(11, 44, 95, 0.11);
+    background: rgba(238, 245, 252, 0.72);
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    border: 1px solid rgba(13, 59, 122, 0.09);
     box-shadow:
-      inset 0 2px 6px rgba(11, 44, 95, 0.08),
-      inset 0 1px 2px rgba(11, 44, 95, 0.05),
-      0 1px 0 rgba(255, 255, 255, 0.86);
+      inset 0 2px 5px rgba(13, 59, 122, 0.06),
+      inset 0 1px 2px rgba(13, 59, 122, 0.04),
+      0 1px 0 rgba(255, 255, 255, 0.88);
   }
 
   .dark .glass-sunken {
-    background: rgba(6, 15, 33, 0.68);
-    border: 1px solid rgba(56, 189, 248, 0.14);
+    background: rgba(7, 17, 35, 0.72);
+    border: 1px solid rgba(125, 175, 224, 0.12);
     box-shadow:
-      inset 0 2px 8px rgba(0, 0, 0, 0.55),
-      0 1px 0 rgba(255, 255, 255, 0.06);
+      inset 0 2px 7px rgba(0, 0, 0, 0.48),
+      0 1px 0 rgba(255, 255, 255, 0.05);
   }
 
-  /* Tactile Raised Pill / Tab Active State (Mayapada Navy -> Leaf Green Tint) */
+  /* Tactile Raised Pill / Tab Active State (Calm Navy #0D3B7A -> Ocean #1D63B8 -> Soft Green) */
   .glass-pill-active {
-    background: linear-gradient(135deg, #0B2C5F 0%, #0D4B82 65%, #008C5F 100%);
+    background: linear-gradient(135deg, #0D3B7A 0%, #1D63B8 68%, #22966B 100%);
     color: #ffffff;
     box-shadow:
-      0 6px 16px -4px rgba(11, 44, 95, 0.44),
-      inset 0 1px 0 rgba(255, 255, 255, 0.34);
-  }
-
-  /* Mayapada Navy & Leaf Green Glass Header */
-  .glass-ocean-header {
-    background: linear-gradient(130deg, #0B2C5F 0%, #0E4D8A 58%, #00A859 100%);
-    box-shadow:
-      0 10px 26px -8px rgba(11, 44, 95, 0.38),
+      0 6px 16px -5px rgba(13, 59, 122, 0.36),
       inset 0 1px 0 rgba(255, 255, 255, 0.28);
   }
 
+  /* Calm Navy, Ocean Blue & Soft Green Glass Header */
+  .glass-ocean-header {
+    background: linear-gradient(130deg, #0D3B7A 0%, #1D63B8 62%, #22966B 100%);
+    box-shadow:
+      0 10px 24px -10px rgba(13, 59, 122, 0.32),
+      inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  }
+
   .btn-ocean {
-    background: linear-gradient(135deg, #0E4D8A 0%, #0B2C5F 100%);
+    background: linear-gradient(135deg, #1D63B8 0%, #0D3B7A 100%);
     color: #ffffff;
     box-shadow:
-      0 6px 16px -4px rgba(11, 44, 95, 0.42),
-      inset 0 1px 0 rgba(255, 255, 255, 0.32);
+      0 6px 16px -5px rgba(13, 59, 122, 0.36),
+      inset 0 1px 0 rgba(255, 255, 255, 0.28);
     transition: transform 120ms ease, box-shadow 120ms ease, filter 120ms ease;
   }
 
   .btn-ocean:hover:not(:disabled) {
-    filter: brightness(1.08);
+    filter: brightness(1.06);
     transform: translateY(-1px);
   }
 
   .btn-ocean:active:not(:disabled) {
     transform: translateY(1px);
-    box-shadow: inset 0 2px 5px rgba(4, 22, 52, 0.45);
+    box-shadow: inset 0 2px 5px rgba(8, 38, 82, 0.42);
   }
 
   .btn-fresh {
-    background: linear-gradient(135deg, #00A859 0%, #0B8F50 100%);
+    background: linear-gradient(135deg, #22966B 0%, #1B7F5A 100%);
     color: #ffffff;
     box-shadow:
-      0 6px 16px -4px rgba(0, 168, 89, 0.40),
-      inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      0 6px 16px -5px rgba(34, 150, 107, 0.34),
+      inset 0 1px 0 rgba(255, 255, 255, 0.30);
     transition: transform 120ms ease, box-shadow 120ms ease, filter 120ms ease;
   }
 
   .btn-fresh:hover:not(:disabled) {
-    filter: brightness(1.06);
+    filter: brightness(1.05);
     transform: translateY(-1px);
   }
 
   .btn-fresh:active:not(:disabled) {
     transform: translateY(1px);
-    box-shadow: inset 0 2px 5px rgba(2, 62, 34, 0.45);
+    box-shadow: inset 0 2px 5px rgba(14, 72, 50, 0.42);
   }
 
-  /* ==================== Dark Mode Calendar Controls -> Hijau Mayapada (#00A859) ==================== */
+  /* ==================== Dark Mode Calendar Controls -> Hijau Lembut ==================== */
   .dark input[type='date'],
   .dark input[type='month'],
   .dark input[type='week'],

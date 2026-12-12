@@ -4,7 +4,6 @@
  */
 
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { ErpLoginView } from './components/erp/ErpLoginView';
 import { ErpSidebar } from './components/erp/ErpSidebar';
 import { ErpTopBar, type DateRangePreset } from './components/erp/ErpTopBar';
 import { DashboardModule } from './components/erp/modules/DashboardModule';
@@ -13,7 +12,6 @@ import type {
   DashboardAccessRules,
   DashboardSubMenuId,
   DepartmentRecord,
-  ErpAuthStatus,
   ErpDashboardSummary,
   ErpMenuId,
   ErpUser,
@@ -24,16 +22,21 @@ import type {
 } from './types/erp';
 import type { PublicPortalSummary } from './types/ga';
 import { gaApi } from './utils/api';
+import {
+  createDefaultDirectSession,
+  isStaticDeployment,
+  LOCAL_STATIC_TOKEN,
+} from './utils/apiEnv';
 import { erpApi } from './utils/erpApi';
 import {
   canAccessDashboardSubMenu,
-  createEmptyDashboardSummary,
   getCurrentTransportationShift,
   getDefaultDashboardAccessRules,
   hasGranularModulePermission,
   hasModulePermission,
   resolveDefaultDashboardMenu,
 } from './utils/erpLogic';
+import { buildLocalDashboardSummary, getLocalMasterData } from './utils/localErpFallback';
 
 // Lazy-loaded heavy sidebar & secondary modules so Login & Dashboard load instantaneously
 const PortalFmsgaView = lazy(() =>
@@ -280,8 +283,6 @@ function resolvePresetDates(preset: DateRangePreset): { from: string; to: string
   return { from: '', to: '' };
 }
 
-const BYPASS_LOGIN_TEMPORARILY = true;
-
 export default function App() {
   const [surface, setSurface] = useState<'erp' | 'portal'>('erp');
   const [portalSubView, setPortalSubView] = useState<'portal-fmsga' | 'fms-view' | 'k3l-view'>('portal-fmsga');
@@ -295,16 +296,15 @@ export default function App() {
     getCurrentTransportationShift(),
   );
 
-  // In-memory ERP auth session (never persisted in localStorage)
-  const [authStatus, setAuthStatus] = useState<ErpAuthStatus | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-  const [user, setUser] = useState<ErpUser | null>(null);
-  const [permissions, setPermissions] = useState<RolePermissionEntry[]>([]);
-  const [recoveryKeyBanner, setRecoveryKeyBanner] = useState<string | null>(null);
-  const [directSessionLoading, setDirectSessionLoading] = useState(BYPASS_LOGIN_TEMPORARILY);
-  const [directSessionError, setDirectSessionError] = useState<string | null>(null);
+  // Instant direct session on first paint (no login screen, zero blocking spinner)
+  const [initialSession] = useState(() => createDefaultDirectSession());
+  const [token, setToken] = useState<string>(initialSession.token);
+  const [user, setUser] = useState<ErpUser>(initialSession.user);
+  const [permissions, setPermissions] = useState<RolePermissionEntry[]>(initialSession.permissions);
 
-  const [activeMenu, setActiveMenu] = useState<ErpMenuId>('dashboard');
+  const [activeMenu, setActiveMenu] = useState<ErpMenuId>(
+    () => resolveQrMenuFromLocation() ?? 'dashboard',
+  );
   const [menuHistory, setMenuHistory] = useState<ErpMenuId[]>([]);
   const [selectedChecklistVehicle, setSelectedChecklistVehicle] =
     useState<SelectedChecklistVehicle | null>(() => resolveQrVehicleFromLocation());
@@ -316,47 +316,27 @@ export default function App() {
   const [dateTo, setDateTo] = useState('');
 
   const [meetingDate, setMeetingDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [dashboardData, setDashboardData] = useState<ErpDashboardSummary | null>(null);
+  const [dashboardData, setDashboardData] = useState<ErpDashboardSummary>(() =>
+    buildLocalDashboardSummary(new Date().toISOString().slice(0, 10)),
+  );
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardAccessRules, setDashboardAccessRules] = useState<DashboardAccessRules>(() =>
     getDefaultDashboardAccessRules(),
   );
 
-  const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
-  const [locations, setLocations] = useState<LocationRecord[]>([]);
-  const [assetCategories, setAssetCategories] = useState<AssetCategoryRecord[]>([]);
-  const [masterItems, setMasterItems] = useState<MasterItemRecord[]>([]);
+  const [initialMaster] = useState(() => getLocalMasterData());
+  const [departments, setDepartments] = useState<DepartmentRecord[]>(initialMaster.departments);
+  const [locations, setLocations] = useState<LocationRecord[]>(initialMaster.locations);
+  const [assetCategories, setAssetCategories] = useState<AssetCategoryRecord[]>(
+    initialMaster.assetCategories,
+  );
+  const [masterItems, setMasterItems] = useState<MasterItemRecord[]>(initialMaster.masterItems);
 
   useEffect(() => {
     const root = document.documentElement;
     if (isDark) root.classList.add('dark');
     else root.classList.remove('dark');
   }, [isDark]);
-
-  const refreshAuthStatus = useCallback(async () => {
-    let timerId: number | null = null;
-    try {
-      const timeoutGuard = new Promise<null>((resolve) => {
-        timerId = window.setTimeout(() => resolve(null), 2000);
-      });
-      const status = await Promise.race([erpApi.getAuthStatus(), timeoutGuard]);
-      if (status) {
-        setAuthStatus(status);
-      }
-    } catch {
-      // Fallback cleanly without blocking login UI
-    } finally {
-      if (timerId !== null) {
-        window.clearTimeout(timerId);
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!BYPASS_LOGIN_TEMPORARILY) {
-      void refreshAuthStatus();
-    }
-  }, [refreshAuthStatus]);
 
   const loadMasterData = useCallback(async (authToken: string) => {
     try {
@@ -366,11 +346,15 @@ export default function App() {
       setAssetCategories(m.assetCategories);
       setMasterItems(m.masterItems);
     } catch {
-      // ignore
+      // Retain current local master data without surfacing errors
     }
   }, []);
 
   const loadDashboard = useCallback(async (authToken: string, from: string, to: string, mDate?: string) => {
+    if (authToken === LOCAL_STATIC_TOKEN || isStaticDeployment()) {
+      setDashboardData(buildLocalDashboardSummary(mDate));
+      return;
+    }
     setDashboardLoading(true);
     try {
       const d = await erpApi.getDashboard(authToken, from || undefined, to || undefined, mDate);
@@ -379,15 +363,13 @@ export default function App() {
         setDashboardAccessRules(d.dashboardAccessRules);
       }
     } catch {
-      // Fallback to fast empty dashboard state so UI never stalls
-      setDashboardData((prev) => prev ?? createEmptyDashboardSummary(mDate));
+      setDashboardData((prev) => prev ?? buildLocalDashboardSummary(mDate));
     } finally {
       setDashboardLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (!user) return;
     if (activeMenu.startsWith('dashboard')) {
       const currentSub = activeMenu as DashboardSubMenuId;
       if (!canAccessDashboardSubMenu(user.roleCode, user.id, currentSub, dashboardAccessRules, permissions)) {
@@ -396,77 +378,53 @@ export default function App() {
     }
   }, [user, activeMenu, dashboardAccessRules, permissions]);
 
-  const handleAuthenticated = useCallback(
-    (
-      newToken: string,
-      newUser: ErpUser,
-      newPerms: RolePermissionEntry[],
-      recoveryKey?: string,
-      targetMenu?: ErpMenuId,
-    ) => {
-      const qrTarget = resolveQrMenuFromLocation();
-      const resolvedTarget = targetMenu ?? qrTarget;
-      setToken(newToken);
-      setUser(newUser);
-      setPermissions(newPerms);
-      setRecoveryKeyBanner(recoveryKey ?? null);
-      setSurface('erp');
-      setActiveMenu(
-        resolvedTarget ?? resolveDefaultDashboardMenu(newUser.roleCode, newUser.id, dashboardAccessRules, newPerms),
-      );
-      if (newToken) {
-        erpApi
-          .getDashboardAccessRules(newToken)
-          .then((res) => {
-            setDashboardAccessRules(res.rules);
-            if (!resolvedTarget) {
-              setActiveMenu(resolveDefaultDashboardMenu(newUser.roleCode, newUser.id, res.rules, newPerms));
-            }
-          })
-          .catch(() => {});
-        loadDashboard(newToken, dateFrom, dateTo, meetingDate);
-        loadMasterData(newToken);
-      } else {
-        setDashboardData(createEmptyDashboardSummary(meetingDate));
-      }
-    },
-    [dashboardAccessRules, dateFrom, dateTo, loadDashboard, loadMasterData, meetingDate],
-  );
-
-  const startDirectSession = useCallback(async () => {
-    setDirectSessionLoading(true);
-    setDirectSessionError(null);
-    try {
-      const res = await erpApi.getDirectSession();
-      handleAuthenticated(res.token, res.user, res.permissions);
-    } catch (err) {
-      setDirectSessionError(
-        err instanceof Error
-          ? err.message
-          : 'Gagal memuat sesi dashboard portal. Silakan coba muat ulang.',
-      );
-    } finally {
-      setDirectSessionLoading(false);
-    }
-  }, [handleAuthenticated]);
-
+  // Silently hydrate live server session & SQLite data once on mount when backend API is available
+  // (Skipped completely on static/Vercel deployments — zero /api calls, zero 404 errors)
   useEffect(() => {
-    if (BYPASS_LOGIN_TEMPORARILY && !token) {
-      void startDirectSession();
-    }
-  }, [token, startDirectSession]);
+    if (isStaticDeployment()) return;
 
-  const handleLogout = () => {
-    setToken(null);
-    setUser(null);
-    setPermissions([]);
-    setRecoveryKeyBanner(null);
-    setDashboardData(null);
-    setDashboardAccessRules(getDefaultDashboardAccessRules());
-    setActiveMenu('dashboard');
-    setMenuHistory([]);
-    refreshAuthStatus();
-  };
+    let cancelled = false;
+    const initialDate = new Date().toISOString().slice(0, 10);
+    (async () => {
+      try {
+        const res = await erpApi.getDirectSession();
+        if (cancelled || !res?.token || res.token === LOCAL_STATIC_TOKEN) return;
+
+        setToken(res.token);
+        setUser(res.user);
+        setPermissions(res.permissions);
+
+        const [dashRes, masterRes, rulesRes] = await Promise.all([
+          erpApi.getDashboard(res.token, undefined, undefined, initialDate).catch(() => null),
+          erpApi.getMasterData(res.token).catch(() => null),
+          erpApi.getDashboardAccessRules(res.token).catch(() => null),
+        ]);
+
+        if (cancelled) return;
+        if (dashRes) {
+          setDashboardData(dashRes);
+          if (dashRes.dashboardAccessRules) {
+            setDashboardAccessRules(dashRes.dashboardAccessRules);
+          }
+        }
+        if (masterRes) {
+          setDepartments(masterRes.departments);
+          setLocations(masterRes.locations);
+          setAssetCategories(masterRes.assetCategories);
+          setMasterItems(masterRes.masterItems);
+        }
+        if (rulesRes?.rules) {
+          setDashboardAccessRules(rulesRes.rules);
+        }
+      } catch {
+        // Static/offline mode already active with instant local data
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleOpenPortalFmsga = () => {
     setSurface('portal');
@@ -574,61 +532,6 @@ export default function App() {
           onRequestLogin={() => setPublicQrTarget(null)}
         />
       </Suspense>
-    );
-  }
-
-  if (!token || !user) {
-    if (BYPASS_LOGIN_TEMPORARILY) {
-      return (
-        <div className="min-h-screen glass-canvas flex items-center justify-center p-6">
-          <div className="glass-raised rounded-3xl p-8 max-w-md w-full text-center space-y-4">
-            <div className="mx-auto w-14 h-14 rounded-2xl bg-white shadow-sm flex items-center justify-center p-2">
-              <img
-                src="/assets/aistudio/logo_mayapada_684a4f40.png"
-                alt="Mayapada Hospital Kuningan"
-                className="h-9 w-auto object-contain"
-              />
-            </div>
-            <div className="space-y-1">
-              <h1 className="text-base font-bold text-[#0D3B7A] dark:text-white">
-                GA Operations · Mayapada Hospital Kuningan
-              </h1>
-              {directSessionLoading ? (
-                <p className="text-xs text-slate-600 dark:text-slate-300">
-                  Membuka Dashboard Portal GA Operations...
-                </p>
-              ) : (
-                <p className="text-xs text-red-600 dark:text-red-400">
-                  {directSessionError || 'Koneksi ke server belum tersedia.'}
-                </p>
-              )}
-            </div>
-            {directSessionLoading ? (
-              <div className="flex justify-center pt-1">
-                <div className="w-6 h-6 rounded-full border-2 border-[#1D63B8] border-t-[#1FA34B] animate-spin" />
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => void startDirectSession()}
-                className="btn-ocean px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
-              >
-                Muat Ulang Dashboard
-              </button>
-            )}
-          </div>
-        </div>
-      );
-    }
-
-    return (
-      <ErpLoginView
-        authStatus={authStatus}
-        onAuthenticated={handleAuthenticated}
-        onOpenPortalFmsga={handleOpenPortalFmsga}
-        onOpenPublicVehicleChecklist={() => setPublicQrTarget({ initialTab: 'operational' })}
-        onRefreshAuthStatus={refreshAuthStatus}
-      />
     );
   }
 
@@ -1023,8 +926,8 @@ export default function App() {
         subDivisionScope={user.subDivisionScope}
         dashboardAccessRules={dashboardAccessRules}
         onOpenPortalFmsga={handleOpenPortalFmsga}
-        onLogout={handleLogout}
-        hideLogout={BYPASS_LOGIN_TEMPORARILY}
+        onLogout={() => {}}
+        hideLogout={true}
       />
 
       <div className="flex-1 flex flex-col min-w-0">
@@ -1043,33 +946,6 @@ export default function App() {
         />
 
         <main className="flex-1 p-4 lg:p-6 overflow-x-hidden space-y-4">
-          {recoveryKeyBanner && (
-            <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 flex flex-wrap items-center justify-between gap-3">
-              <div className="text-xs text-amber-950 dark:text-amber-100 space-y-0.5">
-                <p className="font-bold">
-                  Simpan Kode Pemulihan Darurat Super Admin Anda
-                </p>
-                <p className="text-[11px] text-amber-800 dark:text-amber-300">
-                  Gunakan kode ini pada menu &ldquo;Lupa Akun Super Admin?&rdquo; di halaman login jika suatu saat Anda lupa Nama Pengguna atau Pin Super Admin.
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <span
-                  data-testid="superadmin-recovery-key"
-                  className="px-3.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-amber-300 font-mono text-sm font-bold tracking-wider text-amber-900 dark:text-amber-200"
-                >
-                  {recoveryKeyBanner}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setRecoveryKeyBanner(null)}
-                  className="px-2.5 py-1.5 rounded-lg border border-amber-300 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
-                >
-                  Sudah Disimpan
-                </button>
-              </div>
-            </div>
-          )}
           {(() => {
             const parkingTabs: Array<{ id: ErpMenuId; label: string; visible: boolean; activeFor: ErpMenuId[] }> = [
               { id: 'parking-cards', label: 'Kartu Parkir', visible: checkAccess('parking-cards'), activeFor: ['parking-cards'] },

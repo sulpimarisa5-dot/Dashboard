@@ -57,6 +57,15 @@ import type {
   VehicleWashScheduleRecord,
 } from '../types/erp';
 
+import {
+  isJsonResponse,
+  isStaticDeployment,
+  LOCAL_STATIC_TOKEN,
+  markApiUnavailable,
+  resolveApiUrl,
+} from './apiEnv';
+import { handleLocalErpRequest } from './localErpFallback';
+
 export class ErpApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -71,6 +80,11 @@ async function req<T>(
   token?: string | null,
   timeoutMs = 12000,
 ): Promise<T> {
+  // Never call /api/... endpoints in static/Vercel deployments or local-session mode
+  if (isStaticDeployment() || token === LOCAL_STATIC_TOKEN) {
+    return handleLocalErpRequest<T>(url, options);
+  }
+
   const headers = new Headers(options.headers);
   if (options.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
@@ -86,23 +100,38 @@ async function req<T>(
       : null;
 
   try {
-    const res = await fetch(url, {
+    const res = await fetch(resolveApiUrl(url), {
       ...options,
       headers,
       signal: options.signal ?? controller.signal,
     });
+
+    // If a static host returns 404 or HTML (SPA rewrite index.html) for /api/*,
+    // switch cleanly to local mode without surfacing any 404 error.
+    if (res.status === 404 || !isJsonResponse(res)) {
+      markApiUnavailable();
+      return handleLocalErpRequest<T>(url, options);
+    }
+
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       throw new ErpApiError(
-        typeof data?.error === 'string' ? data.error : `Permintaan gagal (${res.status})`,
+        typeof data?.error === 'string'
+          ? data.error
+          : 'Permintaan tidak dapat diproses saat ini.',
         res.status,
       );
     }
     return data as T;
   } catch (err) {
     if (err instanceof ErpApiError) throw err;
+    if (err instanceof TypeError) {
+      // Network error / backend unreachable -> fall back cleanly to local mode
+      markApiUnavailable();
+      return handleLocalErpRequest<T>(url, options);
+    }
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new ErpApiError('Permintaan melebihi batas waktu. Silakan coba lagi.', 408);
+      return handleLocalErpRequest<T>(url, options);
     }
     throw err;
   } finally {
